@@ -1,10 +1,10 @@
 # AISTRESS: Current Index Manual
 
-**Document version 1.3 | Verified 28 November 2026 | Research implementation**
+**Document version 1.5 | Updated 2 December 2026 | Research implementation**
 
 This manual explains the calculations, data controls and operating behavior that actually exist. It is written for investment, product, risk and engineering reviewers. It does not adopt a new economic methodology or certify a benchmark. The opening sections explain the product; the later sections provide the implementation and operating reference.
 
-**Implementation examined:** website commit `022c39b82e977cced2e00243748de58b4dc98101`; lab commit `09990a69828834852355e61b2fbecce2510cbb37`. The website commit was the READY production deployment at verification. All 79 tracked website files and 90 tracked lab files matched the corresponding local release trees before this documentation update. References in section 14 pin those baseline versions. Version 1.1 additionally documents the bond-publication containment change shipped with this manual; it changes public output controls, not the index arithmetic or CDS decoder. Version 1.2 documents decoder `dtcc-strict-v2`: reported quotes under 10 bp are rejected as reporting errors (section 5), and a shared parity fixture is checked in continuous integration (section 12). It changes which reported quotes are accepted, nothing else: the upfront sign rule, the lifecycle gate, the index arithmetic and the weekly edition are unchanged. Version 1.3 documents decoder `dtcc-attested-v3` and a narrower headline gate. When an unsigned upfront has two feasible readings, the side of the coupon now comes from the name's latest dated public CDS mark (section 5). The headline is withheld only by source problems that can change the CDS levels it uses (section 4). The index arithmetic, the scoring anchors and the weekly edition are unchanged.
+**Implementation examined:** website commit `022c39b82e977cced2e00243748de58b4dc98101`; lab commit `09990a69828834852355e61b2fbecce2510cbb37`. The website commit was the READY production deployment at verification. All 79 tracked website files and 90 tracked lab files matched the corresponding local release trees before this documentation update. References in section 14 pin those baseline versions. Version 1.1 additionally documents the bond-publication containment change shipped with this manual; it changes public output controls, not the index arithmetic or CDS decoder. Version 1.2 documents decoder `dtcc-strict-v2`: reported quotes under 10 bp are rejected as reporting errors (section 5), and a shared parity fixture is checked in continuous integration (section 12). It changes which reported quotes are accepted, nothing else: the upfront sign rule, the lifecycle gate, the index arithmetic and the weekly edition are unchanged. Version 1.3 documents decoder `dtcc-attested-v3` and a narrower headline gate. When an unsigned upfront has two feasible readings, the side of the coupon now comes from the name's latest dated public CDS mark (section 5). The headline is withheld only by source problems that can change the CDS levels it uses (section 4). The index arithmetic, the scoring anchors and the weekly edition are unchanged. Version 1.4 moves every weekly edition after 24 November 2026 to method v0.2, each from a Friday close, and publishes it automatically (sections 3 and 11). The move did not keep the four weeks of old and new methods side by side that the v0.1 rules promised; section 3 records why. The 24 November v0.1 edition is unchanged. Version 1.4 was written with that change and has not been separately verified against a production deployment. Version 1.5 records the known limits of the v0.2 gap (section 1) and announces method v0.3, which makes the headline a credit spread in basis points after four weekly editions side by side (section 3). It also documents the side-by-side figures in `/api/index` (section 8). The v0.2 arithmetic, its anchors and the weekly edition are unchanged.
 
 The authoritative maintained source is `docs/current-index-manual.md` in the lab repository, mirrored to the website repository. The website HTML and PDF are generated from that same text. Earlier reports remain historical records. If an implementation change alters a rule below, the manual must be reviewed and versioned with that change. A dated status observation is not a promise that a feed will remain in that state.
 
@@ -14,13 +14,23 @@ AISTRESS compares stress in selected AI-infrastructure financing with stress in 
 
 A positive gap means financing is more stressed on these chosen scales. It does not establish that lenders are wrong, that GPUs are mispriced, or that a profitable convergence trade exists. The gap is measured in **score points**, not basis points, default probability or investment return. A credit spread in basis points is a different measurement: 100 basis points equals one percentage point of annual spread.
 
+### Known limits of the v0.2 gap
+
+These limits are why method v0.3 (section 3) replaces the gap as the headline:
+
+- **It measures a difference, not total risk.** If credit and GPU rents collapse together, a real AI-infrastructure bust, the gap stays near zero and reads "aligned".
+- **Its halves share no unit.** Basis points, cents on the dollar, dollars per hour and a percentage trend are each mapped to 0–100 between hand-picked anchors. Fifty points of debt stress and fifty points of GPU stress are not the same quantity, so their difference has no economic meaning beyond its sign under the chosen anchors; the sensitivity table shows how far the anchors move it.
+- **Its daily moves are credit moves.** Between weekly editions, GPU rents and loan prices are held, so the GPU half is constant and only the two CDS levels move the live reading.
+- **Its tenors do not match.** The debt side is five-year CDS; the GPU side is short-term rental indexes. Five-year contracts on new chips trade far below on-demand rates, so near-term rents can read calm while the prices that service multi-year debt fall.
+- **It is concentrated.** CoreWeave, which trades a few times a day on the public tape, drives most of the number.
+
 The financing sample is deliberately narrow. It includes CoreWeave credit, Oracle CDS and selected construction-loan prices. It is not a diversified measure of every AI borrower, all hyperscaler debt or the market value of data-center collateral. The anchors, borrower selection and use of CDS as a bond proxy are economic choices, not facts established by the scoring formula.
 
 There are three separate outputs:
 
 | Output | What it measures | Current role |
 | --- | --- | --- |
-| Published weekly edition | Five dated inputs scored under the method in force for that edition | Historical publication; 24 November edition is v0.1 |
+| Published weekly edition | Five dated inputs scored under the method in force for that edition | 24 November edition is v0.1 and historical; later editions are v0.2, published automatically from Friday closes |
 | Current research headline | CoreWeave and Oracle CDS substituted into the held edition, labelled v0.2 | Revisable calculation; withheld when its inputs fail |
 | Private cash-bond basket | Fixed-weight average of reported-yield spreads across 24 issues | Separate experiment; does not enter the headline |
 
@@ -77,6 +87,41 @@ Weekly freshness is assessed relative to the edition date:
 
 F3 includes loan observations within its 56-day window. The archive is not re-aged or rewritten every day. The weekly builder assumes curated, correctly dated edition inputs; it is not a general external-data validator. Original `/e/<date>/` editions disable live fetching and remain historical publications.
 
+### Weekly edition v0.2, after the 24 November 2026 edition
+
+Every weekly edition after 24 November 2026 is the v0.2 headline (section 4) frozen at a Friday close:
+
+```text
+F1 = CoreWeave five-year CDS, F2 = Oracle five-year CDS: the latest completed-session DTCC level on or before the
+     Friday, at most 10 calendar days old, read exactly as the headline reads it
+F3, A1, A2 = the curated, dated inputs in build/, within their windows (56, 14 and 14 days)
+weekly v0.2 score = max(0, u)        (no ceiling on any input; the floor stays at zero)
+F, A, G and the bands as in v0.1
+```
+
+Anchors are unchanged from v0.1; F1's 500 to 1,000 bp anchors now apply to CoreWeave's CDS instead of its 2032 bond spread. An edition is published only when every input passes: the Friday's end-of-day DTCC file is out (not intraday slices), the headline's source checks pass, both CDS levels are within 10 days, and the hand-entered inputs are within their windows. If any fails, no edition is written that week and the previous one stays current with its date; inputs are never re-averaged around a missing one. The edition's own arithmetic must reproduce the headline calculation at the close exactly, or nothing is written.
+
+`build/weekly_edition.js` writes the edition: it updates `build/inputs.json` (F1, F2) and `build/edition.csv`, regenerates `data.js` with `build/make_data.py`, creates `/e/<date>/` with the page and every local file it loads, and rebuilds `e/editions.json`. It never overwrites an existing `/e/<date>/`. `.github/workflows/weekly-edition.yml` runs it on Saturdays at 14:17 UTC, with retries on Sunday and Monday, runs the tests before and after, and pushes the edition to `main`, which deploys the site.
+
+**Exception to the change rule.** The v0.1 rules say any change to inputs, anchors, windows or bands needs a new method version, published side by side with the old one for four weeks. The move to a v0.2 weekly edition was made on 1 December 2026, when v0.2 had run next to the v0.1 edition only since 27 November. The reason given: v0.1's CoreWeave input needed a press-reported bond price each week, while v0.2 reads public trade data and can be published on schedule. The four-week rule applies to later changes.
+
+### Proposed method v0.3: the AI credit spread (side by side from 4 December 2026)
+
+Announced on 2 December 2026, four weeks ahead as the change rule requires. The headline becomes a credit spread measured in basis points, with no scoring and no subtraction:
+
+```text
+S = (CoreWeave 5Y CDS + Oracle 5Y CDS) / 2          in basis points
+each level = the latest completed-session DTCC level on or before the date, at most 10 calendar days old,
+             read and checked exactly as the v0.2 headline reads F1 and F2 (sections 4 and 5)
+```
+
+- **Equal weights**, the convention of the CDX and iTraxx credit indices. Two names make it concentrated: at the 27 November edition, CoreWeave contributed 1,373 of the 1,746 bp summed. Adding names is a later method change, subject to the same rule.
+- **Meta is not included.** Its five-year CDS trades too rarely on the public tape to meet the 10-day window (last trade before this notice: 23 November).
+- **Loans and GPU rents leave the number.** Data-center loan prices are shown in cents on the dollar and GPU rents in dollars per hour, beside the spread. Five-year contract prices for GPUs are added when a dated public source is available, so the GPU panel can be read at the same horizon as the CDS.
+- **Same data controls.** The source checks, sign attestation, lifecycle gate and 10-day carry of section 4 and 5 apply unchanged; if either level fails them, the spread is withheld, as the v0.2 headline is.
+
+Schedule. The weekly editions of 4, 11, 18 and 25 December 2026 publish both the v0.2 gap (the official reading) and S; the edition of 27 November 2026 already implies S = 873 bp. S becomes the headline from the first weekly edition of January 2027. If the side-by-side run shows a problem, the switch is postponed and the new date announced before it takes effect. Published editions are never rewritten.
+
 ## 4. Current headline: the actual v0.2 implementation
 
 The current website substitutes **CoreWeave five-year CDS for F1's bond spread** and takes the latest accepted Oracle five-year CDS for F2. It preserves the financing membership established by the edition, currently F1, F2 and F3, each with nominal weight one-third. It does not substitute the private bond basket when CDS is missing.
@@ -89,7 +134,7 @@ F_current = mean(open F1 from CRWV CDS,
 G_current = F_current - held weekly GPU score A
 ```
 
-There is no upper ceiling on the financing scores. **The deployed website holds the weekly GPU aggregate, which was calculated with the v0.1 ceiling.** It does not apply an uncapped GPU formula again. That distinction matters if future GPU inputs move beyond their distress anchors. The current held inputs happen to give the same GPU value either way.
+There is no upper ceiling on the financing scores. **The deployed website holds the weekly GPU aggregate, which the 24 November edition calculated with the v0.1 ceiling; from the first v0.2 edition the held aggregate has no ceiling either.** It does not apply an uncapped GPU formula again. That distinction matters if future GPU inputs move beyond their distress anchors. The current held inputs happen to give the same GPU value either way.
 
 Both CDS names must have an accepted observation no more than **10 calendar days** old, using UTC dates; age 10 is valid, age 11 is stale. Held loan and GPU observations must already have been observed and remain within their own calendar-day windows. The held H100/B200 observations of 24 November remain within their 14-day window through 8 December and expire on 9 December unless a new edition is supplied.
 
@@ -216,7 +261,7 @@ Writes use a series-wide POSIX lock, fsynced temporary file, atomic exclusive ha
 | Surface | Meaning and behavior |
 | --- | --- |
 | Homepage headline | Current research if eligible; otherwise the dated weekly edition with a reason |
-| `/api/index` | Machine-readable current/null, weekly edition, source quality and limitations; HTTP 200 with current, 503 when unavailable |
+| `/api/index` | Machine-readable current/null, weekly edition, source quality and limitations; HTTP 200 with current, 503 when unavailable. `proposed_headline` gives the v0.3 credit spread for the current reading and the weekly edition, with its components and side-by-side schedule |
 | `/api/cds` | Dated accepted levels and diagnostics; an individual price may exist while aggregate source quality blocks the headline |
 | `/api/trace` | Public bond diagnostics; market values require explicit authorization evidence; refuses private manifests; missing/invalid input returns 503 |
 | `/api/og` and `/s/…` | Share rendering using the same headline helper, with weekly fallback; timestamped share links are not frozen fixings |
@@ -271,7 +316,7 @@ These differences are documented implementation limits, not silently repaired ec
 
 ### Weekly edition
 
-Update the curated source files under the website's `build/`, retain dated source references, and run `python build/make_data.py` to generate `data.js`. Review the edition date, input dates, units, windows, anchors, loan membership and source qualifications. Create the new dated edition directory with the approved `index.html`, `data.js` and every referenced local asset, including `headline.js`; copying only the first two files does not preserve that dependency. Run `node build/editions.js` to rebuild the edition register. Verify the frozen page and current status separately before publication. Do not overwrite an original edition to make later evidence appear contemporaneous.
+After the 24 November 2026 edition, editions are published by `.github/workflows/weekly-edition.yml` (section 3). Run `node build/weekly_edition.js --date YYYY-MM-DD --dry-run` to see what an edition would be; a manual run of the workflow with a date publishes a missed Friday. Three things still need a person: the GPU rents (A1, A2 in `build/inputs.json`, at most 14 days old at the close), the loan prints (`build/loan_prints.csv`, at most 56 days), and a dated public CoreWeave CDS mark in `api/_sign_attestations.json` at most 21 days old, without which CoreWeave's unsigned upfront trades cannot be priced. Retain dated source references for each. A week whose checks fail publishes nothing; the job reports why. Do not overwrite an original edition to make later evidence appear contemporaneous.
 
 The repository does not provide a complete institutional maker/checker approval workflow for weekly inputs. Manual source review and release ownership remain operational responsibilities.
 
