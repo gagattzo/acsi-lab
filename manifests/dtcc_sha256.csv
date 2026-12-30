@@ -308,3 +308,4 @@ date,url,bytes,sha256,fetched_at
 2026-12-24,https://pddata.dtcc.com/ppd/api/report/cumulative/sec/SEC_CUMULATIVE_CREDITS_2026_12_24.zip,98074,e41fdb525e8d10ce3c9c6dda07557b5e1385081589fc52943c66bcab38477e3b,2026-12-25T02:37:56+00:00
 2026-12-25,https://pddata.dtcc.com/ppd/api/report/cumulative/sec/SEC_CUMULATIVE_CREDITS_2026_12_25.zip,27578,b5e23113826ebb6bf84a15a3e5f87f3b3a8361cfed49bfec73f2ed59b7c2adea,2026-12-26T02:23:15+00:00
 2026-12-28,https://pddata.dtcc.com/ppd/api/report/cumulative/sec/SEC_CUMULATIVE_CREDITS_2026_12_28.zip,13903,0d7071fc33bb52117b68cd7e76be77182d0e0b611d7079f647c1fac4bb515efb,2026-12-29T04:14:27+00:00
+2026-12-29,https://pddata.dtcc.com/ppd/api/report/cumulative/sec/SEC_CUMULATIVE_CREDITS_2026_12_29.zip,68582,bc447050b6c51c3036f56d7e12d8379f3813f704616c9d74bf8e71b2ec47e267,2026-12-30T02:44:46+00:00
